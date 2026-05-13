@@ -34,41 +34,49 @@ class ReliabilityGateway:
     def complete(self, prompt: str) -> GatewayResponse:
         """Return a reliable response or a static fallback.
 
-        TODO(student): Improve route reasons, cache safety checks, and error handling.
         TODO(student): Add cost budget check — if cumulative cost exceeds a threshold,
         skip expensive providers and route to cache or cheaper fallback.
         """
+        import time
+        start_time = time.monotonic()
+
         if self.cache is not None:
             cached, score = self.cache.get(prompt)
             if cached is not None:
-                return GatewayResponse(cached, f"cache_hit:{score:.2f}", None, True, 0.0, 0.0)
+                latency_ms = (time.monotonic() - start_time) * 1000
+                return GatewayResponse(cached, f"cache_hit:{score:.2f}", None, True, latency_ms, 0.0)
 
         last_error: str | None = None
-        for provider in self.providers:
+        for i, provider in enumerate(self.providers):
             breaker = self.breakers[provider.name]
             try:
                 response: ProviderResponse = breaker.call(provider.complete, prompt)
                 if self.cache is not None:
                     self.cache.set(prompt, response.text, {"provider": provider.name})
-                route = "primary" if provider == self.providers[0] else "fallback"
+                
+                # specific route reasons: primary:name, fallback:name
+                role = "primary" if i == 0 else f"fallback:{provider.name}"
+                latency_ms = (time.monotonic() - start_time) * 1000
+                
                 return GatewayResponse(
                     text=response.text,
-                    route=route,
+                    route=role,
                     provider=provider.name,
                     cache_hit=False,
-                    latency_ms=response.latency_ms,
+                    latency_ms=latency_ms,
                     estimated_cost=response.estimated_cost,
                 )
             except (ProviderError, CircuitOpenError) as exc:
-                last_error = str(exc)
+                last_error = f"{provider.name}: {str(exc)}"
                 continue
 
+        latency_ms = (time.monotonic() - start_time) * 1000
         return GatewayResponse(
             text="The service is temporarily degraded. Please try again soon.",
             route="static_fallback",
             provider=None,
             cache_hit=False,
-            latency_ms=0.0,
+            latency_ms=latency_ms,
             estimated_cost=0.0,
             error=last_error,
         )

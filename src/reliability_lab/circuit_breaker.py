@@ -65,7 +65,6 @@ class CircuitBreaker:
 
     def record_success(self) -> None:
         """Record success and close from HALF_OPEN if enough probes pass."""
-        # TODO(student): refine success threshold handling and counters.
         self.failure_count = 0
         self.success_count += 1
         if self.state == CircuitState.HALF_OPEN and self.success_count >= self.success_threshold:
@@ -74,9 +73,10 @@ class CircuitBreaker:
 
     def record_failure(self) -> None:
         """Record failure and open when threshold is reached."""
-        # TODO(student): handle HALF_OPEN failure explicitly and reset success counter.
         self.failure_count += 1
         self.success_count = 0
+        # If in HALF_OPEN, any failure should immediately return to OPEN.
+        # If in CLOSED, open when failure_count reaches failure_threshold.
         if self.state == CircuitState.HALF_OPEN or self.failure_count >= self.failure_threshold:
             self._transition(CircuitState.OPEN, "failure_threshold")
             self.opened_at = time.monotonic()

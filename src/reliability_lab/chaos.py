@@ -106,19 +106,45 @@ def run_simulation(config: LabConfig, queries: list[str]) -> RunMetrics:
     TODO(student): Add a cache vs no-cache comparison scenario.
     Extend with your own custom scenarios (e.g., cost cap near limit).
     """
-    if not config.scenarios:
+    scenarios = list(config.scenarios)
+    
+    # Add a cache vs no-cache comparison if cache is enabled
+    if config.cache.enabled:
+        no_cache_config = copy.deepcopy(config)
+        no_cache_config.cache.enabled = False
+        scenarios.append(ScenarioConfig(
+            name="baseline_no_cache",
+            description="Baseline run with cache disabled for comparison"
+        ))
+        # We'll need to pass the specific config to run_scenario for this one
+    
+    if not scenarios:
         default_scenario = ScenarioConfig(name="default", description="baseline run")
         metrics = run_scenario(config, queries, default_scenario)
         metrics.scenarios = {"default": "pass" if metrics.successful_requests > 0 else "fail"}
         return metrics
 
     combined = RunMetrics()
-    for scenario in config.scenarios:
-        result = run_scenario(config, queries, scenario)
+    for scenario in scenarios:
+        current_config = config
+        if scenario.name == "baseline_no_cache":
+            current_config = no_cache_config
+            
+        result = run_scenario(current_config, queries, scenario)
 
-        # TODO(student): Define pass/fail criteria per scenario.
-        # Example: primary_timeout_100 passes if fallback_success_rate > 0.9
-        passed = result.successful_requests > 0
+        # Define pass/fail criteria per scenario.
+        passed = False
+        if scenario.name == "primary_timeout_100":
+            # Pass if availability is > 90% (allowing for some backup failures)
+            passed = (result.successful_requests / result.total_requests) > 0.9
+        elif scenario.name == "primary_flaky_50":
+            # Pass if availability is decent (>80%) despite flakiness
+            passed = (result.successful_requests / result.total_requests) > 0.8
+        elif scenario.name == "all_healthy":
+            passed = result.failed_requests == 0
+        else:
+            passed = result.successful_requests > 0
+            
         combined.scenarios[scenario.name] = "pass" if passed else "fail"
 
         combined.total_requests += result.total_requests
