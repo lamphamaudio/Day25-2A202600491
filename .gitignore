@@ -5,4 +5,5 @@ __pycache__/
 .mypy_cache/
 *.pyc
 *.egg-info/
+CHITIET_TRIENKHAI.md
 reports/metrics_no_cache.json
